@@ -67,8 +67,7 @@ services:
     entrypoint:
       - bash
       - -c
-      - rm -f /tmp/applied && bash /init-users.sh && touch /tmp/applied && exec sleep
-        infinity
+      - rm -f /tmp/applied && bash /init-users.sh && touch /tmp/applied && exec sleep infinity
     environment:
       CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
       CLICKHOUSE_HOST: clickhouse
@@ -92,7 +91,7 @@ services:
     init: true
     networks:
       default: null
-    restart: 'no'
+    restart: "no"
     volumes:
       - bind:
           create_host_path: true
@@ -111,8 +110,7 @@ services:
     entrypoint:
       - bash
       - -c
-      - rm -f /tmp/applied && bash /resource-columns.sh && touch /tmp/applied && exec
-        sleep infinity
+      - rm -f /tmp/applied && bash /resource-columns.sh && touch /tmp/applied && exec sleep infinity
     environment:
       CLICKHOUSE_HOST: clickhouse
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
@@ -131,7 +129,7 @@ services:
     init: true
     networks:
       default: null
-    restart: 'no'
+    restart: "no"
     volumes:
       - bind:
           create_host_path: true
@@ -143,8 +141,7 @@ services:
     command:
       - sh
       - -c
-      - echo "Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO
-        ONLY)"; exec sleep infinity
+      - echo "Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO ONLY)"; exec sleep infinity
     depends_on:
       platform-api:
         condition: service_healthy
@@ -153,7 +150,7 @@ services:
     init: true
     networks:
       default: null
-    restart: 'no'
+    restart: "no"
   keycloak:
     command:
       - start-dev
@@ -170,8 +167,7 @@ services:
       retries: 60
       test:
         - CMD-SHELL
-        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost:
-          localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"
       timeout: 3s
     image: quay.io/keycloak/keycloak:26.7.5
     networks:
@@ -343,8 +339,7 @@ services:
     entrypoint:
       - sh
       - -c
-      - pip install -q --no-cache-dir --root-user-action=ignore -r requirements.txt
-        && exec sh entrypoint.sh
+      - pip install -q --no-cache-dir --root-user-action=ignore -r requirements.txt && exec sh entrypoint.sh
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
       - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
