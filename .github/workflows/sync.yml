@@ -1,7 +1,8 @@
 name: Sync
 
 # This repository is generated: each stable api release of PavellisLabs/Juice.Observability attaches observability-quickstart-<version>.zip and its
-# .sha256 (tools/quickstart-bundle.sh). This takes the newest stable release that has them, checks the hash, replaces the files and tags v<version>.
+# .sha256 (tools/quickstart-bundle.sh). This takes the newest stable release that has them, checks the hash and the zip's build provenance
+# attestation, replaces the files and tags v<version>.
 # It reads a public repository and writes only here, with this repository's own GITHUB_TOKEN: no other secret.
 on:
   workflow_dispatch:
@@ -33,6 +34,8 @@ jobs:
       SOURCE: PavellisLabs/Juice.Observability
       GH_TOKEN: ${{ github.token }}
       INPUT_VERSION: ${{ inputs.version }}
+      # Published before the release workflows attested the zip: synced on their hash alone. Names only; every other version must verify.
+      UNATTESTED: "2.1.1"
       FORCE: ${{ inputs.force }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,6 +65,13 @@ jobs:
           mkdir ../download
           gh release download "api-$VERSION" --repo "$SOURCE" --dir ../download --pattern "observability-quickstart-$VERSION.zip*"
           (cd ../download && sha256sum -c "observability-quickstart-$VERSION.zip.sha256")
+          # The hash only shows the download is whole: whoever can replace the zip can replace it too. The attestation shows the main
+          # repository built it. A failed verification stops the sync before anything is unpacked.
+          if [[ " $UNATTESTED " == *" $VERSION "* ]]; then
+            echo "::warning::$VERSION was published before the bundle was attested: synced on its hash alone"
+          else
+            gh attestation verify "../download/observability-quickstart-$VERSION.zip" --repo "$SOURCE"
+          fi
       - name: Replace the files, commit and tag
         if: steps.find.outputs.version
         env:
