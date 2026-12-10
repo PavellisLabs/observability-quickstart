@@ -1,0 +1,130 @@
+{
+  "Rules": {
+    "Definitions": [
+      {
+        "Key": "service-error-rate",
+        "Name": "Service error rate above 5 %",
+        "Template": "ErrorRate",
+        "Severity": "Critical",
+        "Threshold": 0.05,
+        "RecoveryThreshold": 0.02,
+        "MinimumSamples": 20,
+        "ForDuration": "00:02:00",
+        "RecoveryDuration": "00:03:00"
+      },
+      {
+        "Key": "service-latency-p95",
+        "Name": "Service p95 latency above 1 s",
+        "Template": "LatencyP95",
+        "Severity": "Warning",
+        "Threshold": 1000,
+        "RecoveryThreshold": 800,
+        "MinimumSamples": 20,
+        "ForDuration": "00:05:00"
+      },
+      {
+        "Key": "outbox-delivery-failures",
+        "Name": "Outbox delivery failures above 10 %",
+        "Template": "DeliveryFailureRate",
+        "Severity": "Warning",
+        "Threshold": 0.1,
+        "RecoveryThreshold": 0.05,
+        "MinimumSamples": 10
+      },
+      {
+        "Key": "mediator-errors",
+        "Name": "More than 5 mediator errors in 5 minutes",
+        "Template": "MediatorErrors",
+        "Severity": "Warning",
+        "Threshold": 5,
+        "RecoveryThreshold": 1
+      },
+      {
+        "Key": "consumer-failures",
+        "Name": "More than 5 failed messages in 5 minutes",
+        "Template": "ConsumerFailures",
+        "Severity": "Warning",
+        "Threshold": 5,
+        "RecoveryThreshold": 1
+      },
+      {
+        "Key": "service-traffic-stopped",
+        "Name": "Service traffic stopped",
+        "Template": "ThroughputAbsent",
+        "Severity": "Warning",
+        "Window": "00:10:00",
+        "Threshold": 0,
+        "ForDuration": "00:05:00"
+      },
+      {
+        "Key": "service-down",
+        "Name": "Service down",
+        "Template": "ServiceDown",
+        "Severity": "Critical",
+        "Threshold": 0,
+        "ForDuration": "00:05:00"
+      },
+      {
+        "Key": "scrape-target-down",
+        "Name": "Scrape target down",
+        "Template": "ScrapeTargetDown",
+        "Severity": "Warning",
+        "Window": "00:01:00",
+        "Threshold": 0,
+        "ForDuration": "00:03:00",
+        "RecoveryDuration": "00:01:00"
+      },
+      {
+        "Key": "platform-health-stalled",
+        "Name": "Platform health stalled",
+        "Template": "HealthStalled",
+        "Severity": "Critical",
+        "Threshold": 5,
+        "RecoveryThreshold": 1,
+        "ForDuration": "00:00:00"
+      },
+      {
+        "Key": "host-memory",
+        "Name": "Host memory above 95 %",
+        "Template": "HostMemory",
+        "Severity": "Warning",
+        "Threshold": 0.95,
+        "RecoveryThreshold": 0.9,
+        "ForDuration": "00:05:00"
+      },
+      {
+        "Key": "host-cpu",
+        "Name": "Host CPU above 90 %",
+        "Template": "HostCpu",
+        "Severity": "Warning",
+        "Threshold": 0.9,
+        "RecoveryThreshold": 0.8,
+        "ForDuration": "00:05:00"
+      },
+      {
+        "Key": "host-disk",
+        "Name": "Host disk above 90 %",
+        "Template": "HostDisk",
+        "Severity": "Warning",
+        "Threshold": 0.9,
+        "RecoveryThreshold": 0.85,
+        "ForDuration": "00:10:00"
+      },
+      {
+        "Key": "sample-queue-depth",
+        "Name": "Sample service queue above 100 orders",
+        "Template": "MetricThreshold",
+        "Severity": "Warning",
+        "Service": "sample-orders",
+        "Threshold": 100,
+        "RecoveryThreshold": 50,
+        "ForDuration": "00:05:00",
+        "Metric": {
+          "Name": "sample.queue.depth",
+          "Kind": "Gauge",
+          "Aggregation": "Max"
+        }
+      }
+    ]
+  }
+}

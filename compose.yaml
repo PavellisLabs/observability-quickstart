@@ -1,0 +1,379 @@
+# DEMO ONLY quickstart 2.1.1, generated from PavellisLabs/Juice.Observability by tools/quickstart-bundle.sh: do not edit here.
+# Compose 2.24 or later. Every port binds to 127.0.0.1; never change that (the demo credentials in .env are public).
+configs:
+  console-config:
+    content: |
+      {"apiBase": "", "inbox": true, "auth": {"issuer": "http://localhost:${QS_KEYCLOAK_PORT}/realms/juice", "clientId": "juice-console", "scope": "openid profile email", "requireHttps": false}}
+name: juice-quickstart
+networks:
+  default:
+services:
+  clickhouse:
+    environment:
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
+      CLICKHOUSE_MONITOR_PASSWORD: ${CLICKHOUSE_MONITOR_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_OTEL_PASSWORD: ${CLICKHOUSE_OTEL_PASSWORD}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_PLATFORM_PASSWORD: ${CLICKHOUSE_PLATFORM_PASSWORD}
+      CLICKHOUSE_USER: admin
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
+    healthcheck:
+      interval: 5s
+      retries: 30
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - '-'
+        - http://127.0.0.1:8123/ping
+      timeout: 3s
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    networks:
+      default: null
+    ulimits:
+      nofile:
+        hard: 262144
+        soft: 262144
+    volumes:
+      - source: clickhouse-data
+        target: /var/lib/clickhouse
+        type: volume
+        volume: {}
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/clickhouse/init-users.sh
+        target: /docker-entrypoint-initdb.d/init-users.sh
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/clickhouse/backups.xml
+        target: /etc/clickhouse-server/config.d/backups.xml
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/clickhouse/access.xml
+        target: /etc/clickhouse-server/config.d/access.xml
+        type: bind
+  clickhouse-access:
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - bash
+      - -c
+      - rm -f /tmp/applied && bash /init-users.sh && touch /tmp/applied && exec sleep
+        infinity
+    environment:
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_MONITOR_PASSWORD: ${CLICKHOUSE_MONITOR_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_OTEL_PASSWORD: ${CLICKHOUSE_OTEL_PASSWORD}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_PLATFORM_PASSWORD: ${CLICKHOUSE_PLATFORM_PASSWORD}
+      CLICKHOUSE_USER: admin
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
+    healthcheck:
+      interval: 2s
+      retries: 30
+      start_period: 150s
+      test:
+        - CMD
+        - test
+        - -f
+        - /tmp/applied
+      timeout: 2s
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    init: true
+    networks:
+      default: null
+    restart: 'no'
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/clickhouse/init-users.sh
+        target: /init-users.sh
+        type: bind
+  clickhouse-columns:
+    depends_on:
+      clickhouse-access:
+        condition: service_healthy
+        required: true
+      otel-collector:
+        condition: service_started
+        required: true
+    entrypoint:
+      - bash
+      - -c
+      - rm -f /tmp/applied && bash /resource-columns.sh && touch /tmp/applied && exec
+        sleep infinity
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?run scripts/init.sh}
+      CLICKHOUSE_USER: admin
+    healthcheck:
+      interval: 2s
+      retries: 30
+      start_period: 200s
+      test:
+        - CMD
+        - test
+        - -f
+        - /tmp/applied
+      timeout: 2s
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    init: true
+    networks:
+      default: null
+    restart: 'no'
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/clickhouse/resource-columns.sh
+        target: /resource-columns.sh
+        type: bind
+  hello:
+    command:
+      - sh
+      - -c
+      - echo "Console http://localhost:${QS_CONSOLE_PORT}  login demo / demo  (DEMO
+        ONLY)"; exec sleep infinity
+    depends_on:
+      platform-api:
+        condition: service_healthy
+        required: true
+    image: postgres:17.10-alpine
+    init: true
+    networks:
+      default: null
+    restart: 'no'
+  keycloak:
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:${QS_KEYCLOAK_PORT}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD}
+      QS_CONSOLE_PORT: ${QS_CONSOLE_PORT}
+    healthcheck:
+      interval: 5s
+      retries: 60
+      test:
+        - CMD-SHELL
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost:
+          localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"
+      timeout: 3s
+    image: quay.io/keycloak/keycloak:26.7.5
+    networks:
+      default: null
+    ports:
+      - 127.0.0.1:${QS_KEYCLOAK_PORT}:8080
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./realm.json
+        target: /opt/keycloak/data/import/realm.json
+        type: bind
+  otel-collector:
+    command:
+      - --config=/etc/otelcol-contrib/config.yaml
+      - --config=/etc/otelcol-contrib/quickstart.yaml
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+        required: true
+      clickhouse-access:
+        condition: service_healthy
+        required: true
+    environment:
+      CLICKHOUSE_OTEL_PASSWORD: ${CLICKHOUSE_OTEL_PASSWORD}
+      JUICE_COLLECTOR_INSTANCE: otel-collector
+      JUICE_LOGS_TTL: ${JUICE_LOGS_TTL}
+      JUICE_METRICS_TTL: ${JUICE_METRICS_TTL}
+      JUICE_PLATFORM_TENANT_ID: ${JUICE_PLATFORM_TENANT_ID:?run scripts/init.sh}
+      JUICE_TRACES_TTL: ${JUICE_TRACES_TTL}
+      OTEL_RESOURCE_ATTRIBUTES: host.name=${JUICE_HOST_NAME:-local-docker-host}
+    image: otel/opentelemetry-collector-contrib:0.163.1
+    networks:
+      default: null
+    ports:
+      - 127.0.0.1:${QS_OTLP_PORT}:4318
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/collector/config.yaml
+        target: /etc/otelcol-contrib/config.yaml
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./collector.yaml
+        target: /etc/otelcol-contrib/quickstart.yaml
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./demo-otlp-token
+        target: /etc/otelcol/secrets/otlp-tokens
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./demo-otlp-token
+        target: /etc/otelcol/secrets/platform-otlp-token
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./demo-otlp-token
+        target: /etc/otelcol/secrets/integration-otlp-tokens
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: /
+        target: /hostfs
+        type: bind
+  platform-api:
+    configs:
+      - source: console-config
+        target: /app/wwwroot/config.json
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+        required: true
+      clickhouse-access:
+        condition: service_healthy
+        required: true
+      clickhouse-columns:
+        condition: service_healthy
+        required: true
+      keycloak:
+        condition: service_healthy
+        required: true
+      postgres:
+        condition: service_healthy
+        required: true
+    environment:
+      - Auth__Authority=http://keycloak:8080/realms/juice
+      - Auth__RequireHttpsMetadata=false
+      - ClickHouse__ConnectionString=Host=clickhouse;Port=8123;Username=platform_reader;Password=${CLICKHOUSE_PLATFORM_PASSWORD};Database=otel
+      - ClickHouse__MonitorConnectionString=Host=clickhouse;Port=8123;Username=platform_monitor;Password=${CLICKHOUSE_MONITOR_PASSWORD}
+      - ConnectionStrings__Platform=Host=postgres;Port=5432;Database=juice_observability;Username=juice;Password=${POSTGRES_PASSWORD}
+      - Database__Migrate=true
+      - Integrations__Grafana__BaseUrl=
+      - Notifications__ConsoleUrl=http://localhost:${QS_CONSOLE_PORT}
+      - Notifications__Inbox__Enabled=true
+      - Notifications__Provisioning__Path=/config/notifications-provisioning.json
+      - Platform__PreviousTenantKey=${JUICE_PLATFORM_PREVIOUS_TENANT_ID:-}
+      - Platform__TenantKey=${JUICE_PLATFORM_TENANT_ID}
+      - Rules__File=/config/rules.json
+      - Telemetry__CollectorHealthUrl=http://otel-collector:13133/
+      - Telemetry__CollectorMetricsUrl=http://otel-collector:8888/metrics
+      - Telemetry__Otlp__CaFile=
+      - Telemetry__Otlp__Endpoint=http://otel-collector:4319
+      - Telemetry__Otlp__TokenFile=/secrets/platform-otlp-token
+    image: ghcr.io/pavellislabs/juice-observability:2.1.1@sha256:0f36e6884037634e1f91bfbc865837d13f0dd079b44efcb64b9c544f557c3a97
+    networks:
+      default: null
+    ports:
+      - 127.0.0.1:${QS_CONSOLE_PORT}:8080
+    restart: unless-stopped
+    user: ${JUICE_UID:-1654}
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/rules.json
+        target: /config/rules.json
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/notifications-provisioning.json
+        target: /config/notifications-provisioning.json
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./demo-otlp-token
+        target: /secrets/platform-otlp-token
+        type: bind
+  postgres:
+    command:
+      - postgres
+      - -c
+      - max_connections=300
+    environment:
+      POSTGRES_DB: juice_observability
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init.sh}
+      POSTGRES_USER: juice
+    healthcheck:
+      interval: 5s
+      retries: 30
+      test:
+        - CMD-SHELL
+        - pg_isready -U juice -d juice_observability
+      timeout: 3s
+    image: postgres:17.10-alpine
+    networks:
+      default: null
+    volumes:
+      - source: postgres-data
+        target: /var/lib/postgresql/data
+        type: volume
+        volume: {}
+  sample-service:
+    depends_on:
+      otel-collector:
+        condition: service_started
+        required: true
+    entrypoint:
+      - sh
+      - -c
+      - pip install -q --no-cache-dir --root-user-action=ignore -r requirements.txt
+        && exec sh entrypoint.sh
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_METRIC_EXPORT_INTERVAL=10000
+      - OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=local
+      - OTEL_SERVICE_NAME=sample-orders
+      - OTEL_TRACES_EXPORTER=otlp
+      - SAMPLE_OTLP_TOKEN_FILE=/run/otlp-token
+      - OTEL_EXPORTER_OTLP_INSECURE=true
+    image: python:3.13-slim
+    networks:
+      default: null
+    restart: unless-stopped
+    volumes:
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./demo-otlp-token
+        target: /run/otlp-token
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: ./deploy/tests/sample-service
+        target: /app
+        type: bind
+    working_dir: /app
+volumes:
+  clickhouse-data:
+  postgres-data:

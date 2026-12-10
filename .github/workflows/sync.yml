@@ -1,0 +1,83 @@
+name: Sync
+
+# This repository is generated: each stable api release of PavellisLabs/Juice.Observability attaches observability-quickstart-<version>.zip and its
+# .sha256 (tools/quickstart-bundle.sh). This takes the newest stable release that has them, checks the hash, replaces the files and tags v<version>.
+# It reads a public repository and writes only here, with this repository's own GITHUB_TOKEN: no other secret.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A stable version to sync, such as 2.1.1 (empty: the newest stable release with the asset)"
+        required: false
+        type: string
+      force:
+        description: "Sync a version lower than the newest one already synced (it replaces the newer files)"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 5 * * *"
+
+permissions: {}
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SOURCE: PavellisLabs/Juice.Observability
+      GH_TOKEN: ${{ github.token }}
+      INPUT_VERSION: ${{ inputs.version }}
+      FORCE: ${{ inputs.force }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the release
+        id: find
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_VERSION" ]]; then
+            [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be a stable X.Y.Z"; exit 1; }
+            version=$INPUT_VERSION
+          else
+            version=$(gh api --paginate "repos/$SOURCE/releases" --jq '.[] | select(.draft == false and .prerelease == false) | select(.tag_name | test("^api-[0-9]+[.][0-9]+[.][0-9]+$")) | select(any(.assets[]; .name | test("^observability-quickstart-[0-9.]+[.]zip$"))) | .tag_name | sub("^api-"; "")' | sort -V | tail -n 1)
+            [[ -n "$version" ]] || { echo "No stable release with a quickstart asset yet."; exit 0; }
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then echo "v$version is already synced."; exit 0; fi
+          newest=$(git ls-remote --tags origin 'refs/tags/v*' | sed -E 's|.*refs/tags/v||' | grep -E '^[0-9]+[.][0-9]+[.][0-9]+$' | sort -V | tail -n 1 || true)
+          if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | head -n 1)" == "$version" && "$FORCE" != true ]]; then
+            echo "::error::$version is older than the synced v$newest and would replace its files; run again with force to do that"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Download and verify
+        if: steps.find.outputs.version
+        env:
+          VERSION: ${{ steps.find.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir ../download
+          gh release download "api-$VERSION" --repo "$SOURCE" --dir ../download --pattern "observability-quickstart-$VERSION.zip*"
+          (cd ../download && sha256sum -c "observability-quickstart-$VERSION.zip.sha256")
+      - name: Replace the files, commit and tag
+        if: steps.find.outputs.version
+        env:
+          VERSION: ${{ steps.find.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="../download/observability-quickstart-$VERSION.zip"
+          # Only plain files and folders inside the bundle: no absolute or .. path, no symlink, nothing under .git or .github.
+          if unzip -Z1 "$zip" | grep -iE '^/|(^|/)[.][.](/|$)|^[.]git(hub)?(/|$)'; then echo "::error::the zip holds a path it must not"; exit 1; fi
+          if unzip -Z "$zip" | grep -E '^l'; then echo "::error::the zip holds a symlink"; exit 1; fi
+          mkdir ../unpacked
+          unzip -q "$zip" -d ../unpacked
+          if [[ -n "$(find ../unpacked -type l)" ]]; then echo "::error::the zip holds a symlink"; exit 1; fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          cp -a ../unpacked/. .
+          git add -A
+          git -c user.name="Pavellis Labs" -c user.email=dev@pavellis.com commit -q --allow-empty -m "Quickstart $VERSION" -m "From $SOURCE release api-$VERSION."
+          git -c user.name="Pavellis Labs" -c user.email=dev@pavellis.com tag -a "v$VERSION" -m "Quickstart $VERSION"
+          git push origin HEAD "v$VERSION"
